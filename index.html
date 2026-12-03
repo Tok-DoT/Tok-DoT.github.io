@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
@@ -770,12 +770,15 @@ button:hover { opacity: 0.9; }
 }
 
 .share-label {
+  font-family: "Saira", sans-serif;
+  line-height: 0.85;
   flex: 0 0 auto;        /* ラベルは必要な幅だけ確保 */
   white-space: nowrap;
   margin-right: 4px;     /* ラベルとURLの距離を調整 */
 }
 
 #appURL {
+  font-family: "Saira", sans-serif;
   flex: 0 1 128px;   /* ← ここがポイント */
   max-width: 200px;  /* 伸びすぎ防止 */
   min-width: 110px;  /* 潰れ防止 */
@@ -791,6 +794,7 @@ button:hover { opacity: 0.9; }
 
 
 #copyURL {
+  font-family: "Saira", sans-serif;
   padding: 4px 6px;
   font-size: 10.5px;
   background-color: #2a5298;
@@ -808,6 +812,7 @@ button:hover { opacity: 0.9; }
 
 /* QRコード共有（中央配置・白文字） */
 .share-qr-trigger {
+  font-family: "Saira", sans-serif;
   display: block;
   width: fit-content;           /* 文字幅ぴったり */
   margin: 3px auto 6px;         /* 上下の間隔をここで調整 */
@@ -830,6 +835,8 @@ button:hover { opacity: 0.9; }
 
 /* 利用規約関連 */
 #settingsFooter {
+  font-family: "Saira", sans-serif;
+  line-height: 1.4;
   margin-top: 0px;
   padding-top: 0px;
   font-size: 12px;
@@ -839,6 +846,8 @@ button:hover { opacity: 0.9; }
 }
 
 .terms-hint {
+  font-family: "Saira", sans-serif;
+  line-height: 1.4;
   font-size: 11px;
   opacity: 0.6;
 }
@@ -938,25 +947,23 @@ button:hover { opacity: 0.9; }
 
 /* -- OFUSE設置 -- */
 .support-section {
-  font-size: 10px;
+  -webkit-tap-highlight-color: transparent;
+  font-size: 12px;
   text-align: center;
-  padding: 6px 0 4px;
-  margin-top: 6px;
-  color: rgba(255, 255, 255, 0.45);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 10px;
+  margin-bottom: 6px;
 }
-
-.support-section a {
-  color: rgba(255, 255, 255, 0.55);
-  text-decoration: none;
-  border-bottom: 1px dotted rgba(255, 255, 255, 0.4);
+.support-section a { font-family: "Saira", sans-serif; line-height: 0.85; color: rgba(255, 255, 255, 0.55); text-decoration: none; }
+.support-section a:hover { color: rgba(255, 255, 255, 0.75); }
+.ofuse-wrap { display: flex; justify-content: center; margin: 14px 0; }
+.ofuse-note { font-size: 11px; color: #666; line-height: 1.5; margin-top: 8px; }
+.ofuse-button {
+  display: inline-block; padding: 12px 28px; background: #1a237e;
+  color: white !important; text-decoration: none !important; border-radius: 30px;
+  font-size: 18px; font-weight: bold; transition: opacity 0.2s;
 }
+.ofuse-button:hover { opacity: 0.8; }
 
-.support-section a:hover {
-  color: rgba(255, 255, 255, 0.75);
-}
-
-/* ===== モーダル背景 ===== */
 .support-modal {
   display: none;
   position: fixed;
@@ -972,7 +979,7 @@ button:hover { opacity: 0.9; }
   padding: 16px 18px;
   background: #f9f9f9;
   color: #333;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.6;
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.15);
@@ -1015,7 +1022,7 @@ button:hover { opacity: 0.9; }
 
 /* OFUSE補足説明（宗教的意味ではない旨＋フェードイン） */
 .support-modal-content .ofuse-note {
-  font-size: 11px;
+  font-size: 13px;
   color: #666;
   margin-top: 4px;
   line-height: 1.4;
@@ -1041,7 +1048,7 @@ button:hover { opacity: 0.9; }
 
 .support-close {
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 14px;
   background: #e0e0e0;
   border: none;
   color: #333;
@@ -1184,6 +1191,10 @@ button:hover { opacity: 0.9; }
   text-align: center;
   margin-bottom: 14px;
   font-size: 1.4em;
+}
+
+#supportModal .ofuse-modal-title {
+  font-size: 1.15em;
 }
 
 .help-modal-content h3 {
@@ -3852,45 +3863,25 @@ QRコードの生成・読み取りなどに使用するプログラムライブ
 
 <!-- 利用規約関連表示 -->
 
-<!-- OFUSEボタン -->
+<!-- OFUSE support -->
 <section class="support-section">
-  <a href="#" id="openSupportModal">OFUSEで応援する</a>
+  <a href="#" id="openSupportModal">OFUSEでアプリを応援する</a>
 </section>
-
-<!-- 応援モーダル -->
-<div id="supportModal" class="support-modal" aria-hidden="true">
-  <div class="support-modal-content">
-    <p>
-      このスコアボードアプリは、<br>
-      無料でご利用いただけます。<br>
-      もし役に立ったと感じていただけたら、<br>
-      開発の励みになりますので<br>
-    </p>
-
-    <!-- ★ OFUSEをラップ（中央寄せの決め手） -->
-    <div class="ofuse-wrap">
-      <a
-        data-ofuse-widget-button
-        href="https://ofuse.me/o?uid=142822"
-        data-ofuse-id="142822"
-      >
-        OFUSEで応援を送る
-      </a>
+<div id="supportModal" class="help-modal" aria-hidden="true">
+  <div class="help-modal-content">
+    <h2 class="ofuse-modal-title">アプリを応援していただける方へ</h2>
+    <div class="modal-body" style="text-align:center;">
+      <p>このアプリは無料でご利用いただけます。<br>もし役に立ったと感じていただけたら、<br>開発の励みになりますので、<br><br><strong>下のボタンから応援をお願いします。</strong></p>
+      <div class="ofuse-wrap">
+        <a href="https://ofuse.me/o?uid=142822" target="_blank" rel="noopener noreferrer" class="ofuse-button">OFUSEでアプリを応援する</a>
+      </div>
+      <p class="ofuse-note">※OFUSEという名前は「お布施」に似ていますが、気軽に応援やサポートの気持ちを届けられるサービスです。</p>
     </div>
-
-    <p>
-  をお願いします。<br>
-  <span class="ofuse-note">
-    ※OFUSEという名前、響きが“お布施”に似ていますが、宗教とは関係ありません。気軽に応援やサポートの気持ちを届けられる仕組みです。
-  </span>
-</p>
-
-    <button class="support-close" type="button">閉じる</button>
+    <button class="help-close" type="button" id="closeSupportModal">閉じる</button>
   </div>
 </div>
-<!-- OFUSE設置 -->
+<!-- OFUSE end -->
 
-<!-- エントリー画面 インフォメーションモーダル -->
 <div id="helpModal" class="help-modal" aria-hidden="true">
   <div class="help-modal-content">
 
@@ -9525,26 +9516,29 @@ modal.addEventListener("click", (e) => {
 });
 
 // OFUSEモーダル
-const openSupportModal = document.getElementById('openSupportModal');
-const supportModal = document.getElementById('supportModal');
-const supportClose = supportModal.querySelector('.support-close');
+const openSupportModal = document.getElementById("openSupportModal");
+const supportModal = document.getElementById("supportModal");
+const supportClose = document.getElementById("closeSupportModal");
 
-openSupportModal.addEventListener('click', (e) => {
-  e.preventDefault();
-  supportModal.style.display = 'block';
-});
-
-supportClose.addEventListener('click', () => {
-  supportClose.blur();
-  supportModal.style.display = 'none';
-});
-
-window.addEventListener('click', (e) => {
-  if (e.target === supportModal) {
-    supportClose.blur();               // ★ここも必要
-    supportModal.style.display = 'none';
+if (openSupportModal && supportModal && supportClose) {
+  openSupportModal.addEventListener("click", (e) => {
+    e.preventDefault();
+    supportModal.classList.add("show");
+    supportModal.setAttribute("aria-hidden", "false");
+  });
+  function closeSupportModal() {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    supportModal.classList.remove("show");
+    supportModal.setAttribute("aria-hidden", "true");
   }
-});
+  supportClose.addEventListener("click", closeSupportModal);
+  supportModal.addEventListener("click", (e) => {
+    if (e.target === supportModal) closeSupportModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && supportModal.classList.contains("show")) closeSupportModal();
+  });
+}
 
 // ===============================
 // 共通：アコーディオン設定（CSS ::after で矢印制御）
@@ -10081,3 +10075,5 @@ window.addEventListener("appinstalled", function () {
 
 </body>
 </html>
+
+
