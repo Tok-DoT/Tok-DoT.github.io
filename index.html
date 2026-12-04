@@ -4688,6 +4688,8 @@ let tournamentName = '';
 let courtRotation = 0;
 let independentRotation = 0; // 左右回転ボタン用
 let infoTextTimeout = null;
+let serverPromptBlinkTimer = null;
+let nextVsPromptTimer = null;
 
 // -------------------- ファイナルゲーム管理 --------------------
 let totalPointsInFinal = 0;  // ファイナルゲーム中の合計ポイント数
@@ -4780,7 +4782,7 @@ window.onload = function() {
   // --- サーバー選択メッセージを点滅 ---
   const infoText = document.getElementById("infoText");
   infoText.classList.add("blink-text");
-  setTimeout(() => infoText.classList.remove("blink-text"), 1000);
+  setTimeout(() => infoText.classList.remove("blink-text"), 1500);
 };
 
 // ----------------------------------- ウィンドウ・ポイント・Ready ボタン処理 -----------------------------------
@@ -4948,9 +4950,23 @@ function attachServerSelection(team, id) {
 
     // メッセージ表示
     const teamName = (team === 'A') ? teamAName : teamBName;
-    const color = (team === 'A') ? "#ffffff" : "#ffff00";
+    const color = (team === 'A') ? "#ffff00" : "#ffffff";
     showInfo(`サーバー　${teamName}　${name} 選手`, color);
     adjustAllInfoFonts();
+
+    if (vsButtonEnabled) {
+      nextVsPromptTimer = setTimeout(() => {
+        nextVsPromptTimer = null;
+        if (!vsButtonEnabled) return;
+
+        const infoText = document.getElementById("infoText");
+        if (!infoText) return;
+        infoText.textContent = "次に（ vs ）ボタンをタップ";
+        infoText.style.color = color;
+        resetInfoTextFontToFit();
+        blinkServerPrompt(infoText);
+      }, 5000);
+    }
 
     // 初期サーバー設定
     (team === 'A') ? initialServerTeam = 'A' : initialServerTeam = 'B';
@@ -4988,7 +5004,7 @@ function swapPlayers(team) {
             message = "";
         }
 
-        color = "#ffffff";
+        color = "#ffff00";
 
     } else if (team === 'B') {
         [playerB1, playerB2] = [playerB2, playerB1];
@@ -5012,7 +5028,7 @@ function swapPlayers(team) {
             message = "";
         }
 
-        color = "#ffff00";
+        color = "#ffffff";
     }
 
     // コート表示更新
@@ -5067,13 +5083,20 @@ function handleReadyButton() {
     const infoText = document.getElementById("infoText");
     infoText.textContent = "① サーバーをタップ → ②（ vs ）をタップ";
     infoText.style.color = "#ff8080";
-    infoText.classList.add("blink-text");
-    readyMessageTimers.push(setTimeout(() => infoText.classList.remove("blink-text"), 1000));
+    resetInfoTextFontToFit();
+    blinkServerPrompt(infoText);
     return;
   }
 
   // 既存演出用タイマーは念のためキャンセル
   cancelReadyDisplayTimers();
+
+  clearNextVsPromptTimer();
+  const infoText = document.getElementById("infoText");
+  if (infoText?.textContent === "次に（ vs ）ボタンをタップ") {
+    stopServerPromptBlink();
+    infoText.textContent = "";
+  }
 
   disableMatchDisplays();
   enableMatchDisplays();
@@ -5295,8 +5318,8 @@ teamBName = inputB === "" ? "Bチーム" : inputB;
   const infoText = document.getElementById("infoText");
   infoText.textContent = "① サーバーをタップ → ②（ vs ）をタップ";
   infoText.style.color = "#ffffff";
-  infoText.classList.add("blink-text");
-  setTimeout(() => { infoText.classList.remove("blink-text"); }, 1000);
+  resetInfoTextFontToFit();
+  blinkServerPrompt(infoText);
 }
 
 // 🎊 上から舞い落ちる紙吹雪（横揺れ暴走版）
@@ -5382,6 +5405,8 @@ function showInfo(message, color = "#ffffff", duration = 5000) {
 
   // メッセージ表示（改行を <br> に変換）
   if (isTextInputActive) return;
+  clearNextVsPromptTimer();
+  stopServerPromptBlink();
   infoText.innerHTML = message.replace(/\n/g, "<br>");
   infoText.style.color = color;
 
@@ -5403,6 +5428,37 @@ function showInfo(message, color = "#ffffff", duration = 5000) {
     infoText.textContent = "";
     infoTextTimeout = null;
   }, duration);
+}
+
+function stopServerPromptBlink() {
+  if (serverPromptBlinkTimer) clearTimeout(serverPromptBlinkTimer);
+  serverPromptBlinkTimer = null;
+  document.getElementById("infoText")?.classList.remove("blink-text");
+}
+
+function clearNextVsPromptTimer() {
+  if (nextVsPromptTimer) clearTimeout(nextVsPromptTimer);
+  nextVsPromptTimer = null;
+}
+
+function blinkServerPrompt(infoText) {
+  stopServerPromptBlink();
+  const promptText = infoText.textContent;
+
+  const runBlink = () => {
+    if (infoText.textContent !== promptText) return;
+
+    infoText.classList.remove("blink-text");
+    void infoText.offsetWidth;
+    infoText.classList.add("blink-text");
+
+    serverPromptBlinkTimer = setTimeout(() => {
+      infoText.classList.remove("blink-text");
+      serverPromptBlinkTimer = setTimeout(runBlink, 1000);
+    }, 1500);
+  };
+
+  runBlink();
 }
 
 // --- サーバーの選手を点滅表示 (ダブルス／シングルス対応) ---
@@ -5880,6 +5936,19 @@ function adjustAutoFont(id, baseSize = 18, minSize = 10) {
     while (el.scrollWidth > maxWidth && fontSize > minSize) {
         fontSize--;
         el.style.fontSize = fontSize + "px";
+    }
+}
+
+function resetInfoTextFontToFit() {
+    const infoText = document.getElementById("infoText");
+    if (!infoText) return;
+
+    let fontSize = 18;
+    infoText.style.fontSize = fontSize + "px";
+
+    while (infoText.scrollWidth > infoText.clientWidth && fontSize > 10) {
+        fontSize--;
+        infoText.style.fontSize = fontSize + "px";
     }
 }
 
@@ -6558,7 +6627,7 @@ function addPoint(team) {
   const infoMsg =
     getDisplayTeamName(team) + " に1ポイント入りました";
 
-  showInfo(infoMsg, team === "A" ? "#ffffff" : "#ffff00");
+  showInfo(infoMsg, team === "A" ? "#ffff00" : "#ffffff");
   adjustAllInfoFonts();
 
   if (finalJustStarted) {
@@ -6667,6 +6736,7 @@ function undoPoint(event) {
 function resetMatchState() {
     bumpDisplayVersion();
     cancelReadyDisplayTimers();
+    clearNextVsPromptTimer();
     gameA = gameB = scoreA = scoreB = 0;
     historyStack = [];
     matchEnded = false;
@@ -6702,10 +6772,14 @@ function resetMatchState() {
 
     const infoText = document.getElementById("infoText");
     if (infoText) {
+        if (infoTextTimeout) {
+            clearTimeout(infoTextTimeout);
+            infoTextTimeout = null;
+        }
         infoText.textContent = "① サーバーをタップ → ②（ vs ）をタップ";
         infoText.style.color = "#ffffff";
-        infoText.classList.add("blink-text");
-        setTimeout(()=>infoText.classList.remove("blink-text"),1000);
+        resetInfoTextFontToFit();
+        blinkServerPrompt(infoText);
     }
 
     clearAllTimers();
