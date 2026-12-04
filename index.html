@@ -85,6 +85,13 @@ html,body{
 .blink-text {
   animation: textBlink 1.5s linear infinite;
 }
+.setup-hint-blink {
+  animation: setupHintBlink 8s linear 1 forwards;
+}
+@keyframes setupHintBlink {
+  0%, 25%, 50%, 75%, 100% { opacity: 1; }
+  12.5%, 37.5%, 62.5% { opacity: 0; }
+}
 @keyframes textBlink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
@@ -1149,6 +1156,16 @@ button:hover { opacity: 0.9; }
   z-index: 2000;
 }
 
+/* インフォメーション表示中は画面全体を暗く覆い、背後の操作を防ぐ */
+#helpModal,
+#matchInfoModal,
+#qrModal,
+#termsDialog,
+#supportModal {
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 10000;
+}
+
 /* 表示時 */
 .help-modal.show {
   display: flex;
@@ -1176,6 +1193,25 @@ button:hover { opacity: 0.9; }
   overflow: hidden;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* エントリー画面のインフォメーション */
+#helpModal .help-modal-content {
+  height: 70vh;
+  max-height: 70vh;
+  box-sizing: border-box;
+}
+
+/* 試合画面は項目数に合わせて縦幅を小さくする */
+#matchInfoModal .help-modal-content {
+  height: 55vh;
+  max-height: 55vh;
+  box-sizing: border-box;
+}
+
+#matchInfoModal.accordion-expanded .help-modal-content {
+  height: 70vh;
+  max-height: 70vh;
 }
 
 /* ----------------- モーダル本文（スクロール可能） ----------------- */
@@ -2267,7 +2303,7 @@ button:hover { opacity: 0.9; }
 
 /* 試合画面_アナウンス（メイン） */
 #infoText {
-  font-size: 15px;
+  font-size: 18px;
   height: 28px;
   font-weight: bold;
   text-align: center;
@@ -3469,7 +3505,7 @@ body::after {
     </div>
 
     <div id="setupSubFrame">
-      <span id="setupHintTextTop" class="blink-text" style="font-size:16px; color:white;">
+      <span id="setupHintTextTop" style="font-size:16px; color:white;">
         大会・チーム・選手等を入力・保存・呼出
       </span>
     </div>
@@ -4865,8 +4901,7 @@ function playTitleSequence() {
           // 戻るボタン対処
           history.pushState({ screen: 'setup' }, '', location.href);
 
-          blinkElement('setupHintTextTop');
-          setTimeout(() => blinkElement('setupHintTextBottom'), 4000);
+          startAlternatingSetupHintBlink();
         }, 5000);
 
       }, 3000);
@@ -5647,13 +5682,20 @@ document.getElementById('resetTeamsButton')?.addEventListener('click', () => {
 });
 // --------------------------------- エントリー画面：チーム名・選手名 一括初期化 ---------------------------------
 
-function blinkElement(id) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.classList.add('blink-text');
-  setTimeout(() => {
-    el.classList.remove('blink-text');
-  }, 1000);
+function startAlternatingSetupHintBlink() {
+  const hintTop = document.getElementById('setupHintTextTop');
+  const hintBottom = document.getElementById('setupHintTextBottom');
+  if (!hintTop || !hintBottom) return;
+
+  hintTop.classList.add('setup-hint-blink');
+  hintBottom.classList.remove('setup-hint-blink');
+
+  let showTop = true;
+  setInterval(() => {
+    showTop = !showTop;
+    hintTop.classList.toggle('setup-hint-blink', showTop);
+    hintBottom.classList.toggle('setup-hint-blink', !showTop);
+  }, 8000);
 }
 
 function isDeuceSide(team, playerId) {
@@ -9549,6 +9591,13 @@ function setupAccordion(modal) {
       const content = toggle.nextElementSibling;
       content.classList.toggle('open');
       toggle.classList.toggle('open'); // CSS ::after が ▲ ▼ を切り替える
+
+      if (modal.id === 'matchInfoModal') {
+        modal.classList.toggle(
+          'accordion-expanded',
+          modal.querySelector('.accordion-content.open') !== null
+        );
+      }
     });
   });
 }
@@ -9606,6 +9655,7 @@ helpModal.addEventListener("click", (e) => {
       matchModal.setAttribute("aria-hidden", "true");
       matchModal.querySelectorAll('.accordion-content').forEach(c => c.classList.remove('open'));
       matchModal.querySelectorAll('.accordion-toggle').forEach(t => t.classList.remove('open'));
+      matchModal.classList.remove('accordion-expanded');
     };
 
     closeMatch.addEventListener("click", closeMatchModal);
