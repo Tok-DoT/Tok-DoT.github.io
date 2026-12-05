@@ -559,6 +559,95 @@ button:hover { opacity: 0.9; }
   padding: 0 6px;
 }
 
+/* 保存リスト共通：閉じた欄は38px、候補は画面に重ねて表示 */
+.custom-select-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+}
+
+.custom-select-host > select {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.custom-select-trigger {
+  width: 100%;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+  font-size: 16px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+}
+
+.match-type-custom-host .custom-select-trigger {
+  border: none;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 18px;
+  background: linear-gradient(to bottom, #33AADD, #0077B6);
+  box-shadow: 0 4px 6px rgba(0,0,0,0.25),
+              inset 0 2px 4px rgba(255,255,255,0.3),
+              inset 0 -2px 4px rgba(0,0,0,0.18);
+}
+
+.custom-select-popup {
+  position: fixed;
+  display: none;
+  max-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: #fff;
+  border: 1px solid #aaa;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  z-index: 20000;
+}
+
+.custom-select-popup.open {
+  display: block;
+}
+
+.custom-select-option {
+  display: block;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid #e5e5e5;
+  background: #fff;
+  color: #222;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-select-option:last-child {
+  border-bottom: 0;
+}
+
+.custom-select-option.selected {
+  background: #e7f3fb;
+}
+
 /* 削除ボタン */
 .delete-button {
   width: 100%;
@@ -2290,6 +2379,7 @@ button:hover { opacity: 0.9; }
 /* 試合画面アナウンス（試合画面読込み直後に表示） */
 #independentTextFrame {
   position: relative;
+  top: 1px;
   width: 100%;
   height: 20px;
   text-align: center;
@@ -3540,16 +3630,16 @@ body::after {
 
         <!-- Aチーム -->
         <div class="team-column">
-          <input type="text" id="teamA" maxlength="10" placeholder="Aチーム名">
-          <input type="text" id="playerA1" maxlength="10" placeholder="A選手1">
-          <input type="text" id="playerA2" maxlength="10" placeholder="A選手2">
+          <input type="text" id="teamA" maxlength="10" value="Aチーム" placeholder="Aチーム名">
+          <input type="text" id="playerA1" maxlength="10" value="選手1" placeholder="A選手1">
+          <input type="text" id="playerA2" maxlength="10" value="選手2" placeholder="A選手2">
         </div>
 
         <!-- Bチーム -->
         <div class="team-column">
-          <input type="text" id="teamB" maxlength="10" placeholder="Bチーム名">
-          <input type="text" id="playerB1" maxlength="10" placeholder="B選手1">
-          <input type="text" id="playerB2" maxlength="10" placeholder="B選手2">
+          <input type="text" id="teamB" maxlength="10" value="Bチーム" placeholder="Bチーム名">
+          <input type="text" id="playerB1" maxlength="10" value="選手1" placeholder="B選手1">
+          <input type="text" id="playerB2" maxlength="10" value="選手2" placeholder="B選手2">
         </div>
 
       </div>
@@ -4018,9 +4108,9 @@ QRコードの生成・読み取りなどに使用するプログラムライブ
           </ul>
 <p class="note">
  ※ シングルスマッチの場合<br>
-  選手名は「選手1」または「選手2」のどちらか一方に入力してください。
-  入力しない欄には、スペースを入力してください。<br>
-  また、チーム名を入力しない場合は、チーム名欄にスペースを入力してください。<br>
+  出場する選手名を、選手欄のどちらか一方に入力してください。<br>
+  出場しない選手欄は、入力されている文字をすべて削除して空欄にしてください。<br>
+  チーム名を表示しない場合は、チーム名欄の文字をすべて削除して空欄にしてください。<br>
  ※ これを応用すると、シングル vs ダブルなど、公式方式には無い対戦形式も実現できます。
 </p>
           <p class="note">※ 保存内容を削除する場合は、一覧から選択し削除してください。</p>
@@ -4765,6 +4855,7 @@ window.onload = function() {
   // 以下、既存の処理はそのまま
   setTimeout(() => { window.scrollTo(0,1); }, 100);
   setTimeout(updatePlayerPositions, 300);
+  initializeScrollableLists();
   loadSavedTeams();
 
   // --- コート回転ボタン ---
@@ -5226,13 +5317,12 @@ function startMatch() {
 let inputA = document.getElementById('teamA').value;
 let inputB = document.getElementById('teamB').value;
 
-// 空文字ならデフォルト、スペースのみは空白のまま
-teamAName = inputA === "" ? "Aチーム" : inputA;
-teamBName = inputB === "" ? "Bチーム" : inputB;
-  playerA1 = document.getElementById('playerA1').value || '選手1';
-  playerA2 = document.getElementById('playerA2').value || '選手2';
-  playerB1 = document.getElementById('playerB1').value || '選手1';
-  playerB2 = document.getElementById('playerB2').value || '選手2';
+teamAName = inputA;
+teamBName = inputB;
+  playerA1 = document.getElementById('playerA1').value;
+  playerA2 = document.getElementById('playerA2').value;
+  playerB1 = document.getElementById('playerB1').value;
+  playerB2 = document.getElementById('playerB2').value;
   matchType = parseInt(document.getElementById('matchTypeSelect').value);
 
   // ポイント盤関連の消灯
@@ -5313,6 +5403,25 @@ teamBName = inputB === "" ? "Bチーム" : inputB;
     document.getElementById('pairB').textContent =
       `${truncateName(pB1, 3)}・${truncateName(pB2, 3)}ペア`;
   }
+
+  // チーム名が空欄なら、選手名／ペア名を上欄へ移して同じ文字サイズで表示
+  const showPairInTeamNameArea = (teamName, teamDisplayId, pairDisplayId) => {
+    const teamDisplay = document.getElementById(teamDisplayId);
+    const pairDisplay = document.getElementById(pairDisplayId);
+
+    if (isEmpty(teamName)) {
+      teamDisplay.textContent = pairDisplay.textContent;
+      teamDisplay.style.fontSize = '15px';
+      pairDisplay.textContent = '';
+      adjustAutoFont(teamDisplayId, 15, 10);
+    } else {
+      teamDisplay.textContent = truncateName(teamName, 5);
+      teamDisplay.style.fontSize = '';
+    }
+  };
+
+  showPairInTeamNameArea(teamAName, 'displayTeamA', 'pairA');
+  showPairInTeamNameArea(teamBName, 'displayTeamB', 'pairB');
 
   // サーバー案内表示
   const infoText = document.getElementById("infoText");
@@ -5461,8 +5570,19 @@ function blinkServerPrompt(infoText) {
   runBlink();
 }
 
+let serverBlinkInterval = null;
+let serverBlinkRemovalTimeouts = [];
+
 // --- サーバーの選手を点滅表示 (ダブルス／シングルス対応) ---
 function showServerBlink(team, isSingles = false) {
+  // 前回の点滅とクラス解除予約を停止
+  if (serverBlinkInterval !== null) {
+    clearInterval(serverBlinkInterval);
+    serverBlinkInterval = null;
+  }
+  serverBlinkRemovalTimeouts.forEach(timer => clearTimeout(timer));
+  serverBlinkRemovalTimeouts = [];
+
   // すべてのプレイヤーの点滅を解除
   ['playerA1Display','playerA2Display','playerB1Display','playerB2Display'].forEach(id => {
     const el = document.getElementById(id);
@@ -5505,17 +5625,163 @@ function showServerBlink(team, isSingles = false) {
 
   // 点滅開始（3秒間）
   let blinkCount = 0;
-  const blinkInterval = setInterval(() => {
+  serverBlinkInterval = setInterval(() => {
     el.classList.add('blinking');
-    setTimeout(() => el.classList.remove('blinking'), 600);
+    const removalTimeout = setTimeout(() => {
+      el.classList.remove('blinking');
+      serverBlinkRemovalTimeouts = serverBlinkRemovalTimeouts.filter(timer => timer !== removalTimeout);
+    }, 600);
+    serverBlinkRemovalTimeouts.push(removalTimeout);
     blinkCount++;
     if (blinkCount >= 5) {
-      clearInterval(blinkInterval);
+      clearInterval(serverBlinkInterval);
+      serverBlinkInterval = null;
       el.classList.remove('blinking');
     }
   }, 600);
 }
 
+
+// -------------------- 保存リストのカスタム表示 --------------------
+function initializeScrollableLists() {
+  ['tournamentList', 'teamList', 'matchTypeSelect'].forEach(selectId => {
+    const select = document.getElementById(selectId);
+    if (!select || select.dataset.customListReady === 'true') return;
+
+    const host = document.createElement('div');
+    host.className = 'custom-select-host';
+    if (selectId === 'matchTypeSelect') host.classList.add('match-type-custom-host');
+    select.parentNode.insertBefore(host, select);
+    host.appendChild(select);
+    select.dataset.customListReady = 'true';
+    select.setAttribute('aria-hidden', 'true');
+    select.tabIndex = -1;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-select-trigger';
+    trigger.id = `${selectId}Trigger`;
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', `${selectId}Popup`);
+    host.appendChild(trigger);
+
+    const popup = document.createElement('div');
+    popup.className = 'custom-select-popup';
+    popup.id = `${selectId}Popup`;
+    popup.setAttribute('role', 'listbox');
+    popup.setAttribute('aria-label', select.options[0]?.textContent || '保存リスト');
+    document.body.appendChild(popup);
+
+    trigger.addEventListener('click', event => {
+      event.stopPropagation();
+      if (popup.classList.contains('open')) {
+        closeScrollableList(selectId);
+        return;
+      }
+
+      document.querySelectorAll('.custom-select-popup.open').forEach(openPopup => {
+        openPopup.classList.remove('open');
+        const openTrigger = document.getElementById(openPopup.id.replace('Popup', 'Trigger'));
+        openTrigger?.setAttribute('aria-expanded', 'false');
+      });
+
+      syncScrollableList(selectId);
+      popup.classList.add('open');
+      positionScrollableList(selectId);
+      trigger.setAttribute('aria-expanded', 'true');
+      const selectedItem = popup.querySelector('.custom-select-option.selected');
+      if (selectedItem) popup.scrollTop = selectedItem.offsetTop;
+    });
+
+    popup.addEventListener('click', event => event.stopPropagation());
+    syncScrollableList(selectId);
+  });
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.custom-select-popup.open').forEach(popup => {
+      closeScrollableList(popup.id.replace('Popup', ''));
+    });
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      document.querySelectorAll('.custom-select-popup.open').forEach(popup => {
+        closeScrollableList(popup.id.replace('Popup', ''));
+      });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.custom-select-popup.open').forEach(popup => {
+      positionScrollableList(popup.id.replace('Popup', ''));
+    });
+  });
+
+  document.addEventListener('scroll', event => {
+    document.querySelectorAll('.custom-select-popup.open').forEach(popup => {
+      if (!popup.contains(event.target)) {
+        closeScrollableList(popup.id.replace('Popup', ''));
+      }
+    });
+  }, true);
+}
+
+function syncScrollableList(selectId) {
+  const select = document.getElementById(selectId);
+  const trigger = document.getElementById(`${selectId}Trigger`);
+  const popup = document.getElementById(`${selectId}Popup`);
+  if (!select || !trigger || !popup) return;
+
+  const selectedOption = select.options[select.selectedIndex] || select.options[0];
+  trigger.textContent = selectedOption?.textContent || '';
+  popup.replaceChildren();
+
+  Array.from(select.options).forEach((option, index) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `custom-select-option${index === select.selectedIndex ? ' selected' : ''}`;
+    item.textContent = option.textContent;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', index === select.selectedIndex ? 'true' : 'false');
+    item.addEventListener('click', () => {
+      select.selectedIndex = index;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      syncScrollableList(selectId);
+      closeScrollableList(selectId);
+    });
+    popup.appendChild(item);
+  });
+}
+
+function positionScrollableList(selectId) {
+  const trigger = document.getElementById(`${selectId}Trigger`);
+  const popup = document.getElementById(`${selectId}Popup`);
+  if (!trigger || !popup) return;
+
+  const rect = trigger.getBoundingClientRect();
+  const viewportHeight = window.visualViewport?.height || window.innerHeight;
+  const margin = 8;
+  const gap = 4;
+  const desiredHeight = Math.min(190, popup.scrollHeight);
+  const spaceBelow = Math.max(0, viewportHeight - rect.bottom - margin - gap);
+  const spaceAbove = Math.max(0, rect.top - margin - gap);
+  const openBelow = spaceBelow >= desiredHeight || spaceBelow >= spaceAbove;
+  const availableSpace = openBelow ? spaceBelow : spaceAbove;
+  const popupHeight = Math.min(desiredHeight, Math.max(38, availableSpace));
+
+  popup.style.width = `${rect.width}px`;
+  popup.style.left = `${rect.left}px`;
+  popup.style.maxHeight = `${popupHeight}px`;
+  popup.style.top = openBelow
+    ? `${Math.min(rect.bottom + gap, viewportHeight - popupHeight - margin)}px`
+    : `${Math.max(margin, rect.top - popupHeight - gap)}px`;
+}
+
+function closeScrollableList(selectId) {
+  document.getElementById(`${selectId}Popup`)?.classList.remove('open');
+  document.getElementById(`${selectId}Trigger`)?.setAttribute('aria-expanded', 'false');
+}
 
 // --------------------------------- チーム名と選手名を保存関連 ---------------------------------
 function saveTeam(team) {
@@ -5532,11 +5798,11 @@ function saveTeam(team) {
         let teamName, pairName;
 
         if (team === 'A') {
-            teamName = document.getElementById('teamA').value || 'Aチーム';
-            pairName = `${document.getElementById('playerA1').value || '選手1'}・${document.getElementById('playerA2').value || '選手2'}`;
+            teamName = document.getElementById('teamA').value;
+            pairName = `${document.getElementById('playerA1').value}・${document.getElementById('playerA2').value}`;
         } else if (team === 'B') {
-            teamName = document.getElementById('teamB').value || 'Bチーム';
-            pairName = `${document.getElementById('playerB1').value || '選手1'}・${document.getElementById('playerB2').value || '選手2'}`;
+            teamName = document.getElementById('teamB').value;
+            pairName = `${document.getElementById('playerB1').value}・${document.getElementById('playerB2').value}`;
         }
 
         const displayText = `${teamName} - ${pairName}`;
@@ -5554,6 +5820,7 @@ function saveTeam(team) {
         option.value = displayText;
         option.text = displayText;
         teamList.appendChild(option);
+        syncScrollableList('teamList');
 
         saveTeamsToLocalStorage();
 
@@ -5581,6 +5848,7 @@ function loadSavedTeams() {
         option.text = teamText;
         teamList.appendChild(option);
     });
+    syncScrollableList('teamList');
 }
 
 function applyToTeam(teamSide, retry = false) {
@@ -5620,6 +5888,7 @@ function applyToTeam(teamSide, retry = false) {
 
     // ★ 反映後にデフォルトへ戻す
     teamList.selectedIndex = 0;
+    syncScrollableList('teamList');
 
 }
 
@@ -5642,6 +5911,7 @@ function deleteSelectedOption(selectId, saveFn) {
     if(!result) return; // キャンセルなら何もしない
 
     select.remove(idx);
+    syncScrollableList(selectId);
     saveFn?.();
   });
 }
@@ -5805,6 +6075,7 @@ function updateTournamentList() {
         opt.textContent = name;
         select.appendChild(opt);
     });
+    syncScrollableList('tournamentList');
 }
 
 // --- 大会名呼び出し（シンプルOKダイアログ版） ---
@@ -5821,6 +6092,7 @@ document.getElementById('loadTournamentButton').addEventListener('click', () => 
 
     // ★ 呼び出し後にデフォルトへ戻す
     select.selectedIndex = 0;
+    syncScrollableList('tournamentList');
 });
 
 // --- 大会名リストを localStorage に保存 ---
@@ -6260,10 +6532,23 @@ function updatePlayerPositions(){
     document.getElementById('playerB1Display').textContent = playerB1.slice(0,5);
     document.getElementById('playerB2Display').textContent = playerB2.slice(0,5);
 
+    [
+      ['playerA1Display', playerA1],
+      ['playerA2Display', playerA2],
+      ['playerB1Display', playerB1],
+      ['playerB2Display', playerB2]
+    ].forEach(([id, name]) => {
+      const el = document.getElementById(id);
+      if (el) el.style.opacity = name.trim() === '' ? '0' : '';
+    });
+
     document.getElementById('courtTeamA').textContent =
       teamAName.length > 5 ? teamAName.slice(0,5) : teamAName;
     document.getElementById('courtTeamB').textContent =
       teamBName.length > 5 ? teamBName.slice(0,5) : teamBName;
+
+    document.getElementById('courtTeamA').style.opacity = teamAName.trim() === '' ? '0.5' : '';
+    document.getElementById('courtTeamB').style.opacity = teamBName.trim() === '' ? '0.5' : '';
 
     setPos('courtTeamA', h*0.75 - 15, xCenter - 35);
     setPos('courtTeamB', h*0.25 - 15, xCenter - 35);
