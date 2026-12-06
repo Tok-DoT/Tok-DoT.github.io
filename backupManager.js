@@ -7,11 +7,13 @@
     // ==========================================
 
     const BACKUP_FORMAT = "smash-backup";
-    const BACKUP_VERSION = 1;
-    const QR_PREFIX = "SMASHBACKUP1:";
+    const BACKUP_VERSION = 2;
+    const LEGACY_BACKUP_VERSION = 1;
+    const QR_PREFIX = "SMASHBACKUP2:";
+    const LEGACY_QR_PREFIX = "SMASHBACKUP1:";
 
-    // 引継ぎ対象はこの9種類のみ
-    const BACKUP_KEYS = [
+    // 旧バージョンの引継ぎ対象
+    const LEGACY_BACKUP_KEYS = [
         "savedTournaments",
         "savedTeams",
         "teamAColor",
@@ -21,6 +23,12 @@
         "courtColor",
         "outColor",
         "favorites3bars"
+    ];
+
+    // 新バージョンの引継ぎ対象
+    const BACKUP_KEYS = [
+        ...LEGACY_BACKUP_KEYS,
+        "teamListUsageCounts"
     ];
 
     // JSON配列として保存されているキー
@@ -163,11 +171,18 @@
                 );
             }
 
-            if (backup.version !== BACKUP_VERSION) {
+            if (
+                backup.version !== LEGACY_BACKUP_VERSION &&
+                backup.version !== BACKUP_VERSION
+            ) {
                 throw new Error(
                     "対応していないバックアップバージョンです。"
                 );
             }
+
+            const allowedKeys = backup.version === LEGACY_BACKUP_VERSION
+                ? LEGACY_BACKUP_KEYS
+                : BACKUP_KEYS;
 
             if (
                 typeof backup.createdAt !== "string" ||
@@ -190,15 +205,15 @@
 
             const keys = Object.keys(backup.data);
 
-            if (keys.length > BACKUP_KEYS.length) {
+            if (keys.length > allowedKeys.length) {
                 throw new Error(
                     "バックアップに許可されていないデータが含まれています。"
                 );
             }
 
-            // 許可された9種類以外が含まれていないか確認
+            // バージョンごとの許可キー以外が含まれていないか確認
             keys.forEach(function (key) {
-                if (!isManagedKey(key)) {
+                if (!allowedKeys.includes(key)) {
                     throw new Error(
                         "対象外のデータが含まれています: " + key
                     );
@@ -280,6 +295,44 @@
                     });
                 }
             });
+
+            if (
+                Object.prototype.hasOwnProperty.call(
+                    backup.data,
+                    "teamListUsageCounts"
+                )
+            ) {
+                let usageCounts;
+
+                try {
+                    usageCounts = JSON.parse(backup.data.teamListUsageCounts);
+                } catch (error) {
+                    throw new Error(
+                        "チーム・ペア/選手リストの利用回数データを読み取れません。"
+                    );
+                }
+
+                if (
+                    !usageCounts ||
+                    typeof usageCounts !== "object" ||
+                    Array.isArray(usageCounts)
+                ) {
+                    throw new Error(
+                        "チーム・ペア/選手リストの利用回数データが正しくありません。"
+                    );
+                }
+
+                Object.keys(usageCounts).forEach(function (key) {
+                    if (
+                        !Number.isInteger(usageCounts[key]) ||
+                        usageCounts[key] < 0
+                    ) {
+                        throw new Error(
+                            "チーム・ペア/選手リストの利用回数データが正しくありません。"
+                        );
+                    }
+                });
+            }
 
             // 色設定データの型を確認
             [
@@ -406,7 +459,7 @@
             // 現在のデータを退避
             snapshot = backupCurrentData();
 
-            // 対象9種類をすべて削除
+            // 引継ぎ対象をすべて削除
             clearManagedData();
 
             // バックアップに存在するデータだけを書き込む
@@ -474,10 +527,13 @@
 
     function decodeBackup(qrData) {
         try {
-            if (
-                typeof qrData !== "string" ||
-                !qrData.startsWith(QR_PREFIX)
-            ) {
+            const qrPrefix = typeof qrData === "string"
+                ? [QR_PREFIX, LEGACY_QR_PREFIX].find(function (prefix) {
+                    return qrData.startsWith(prefix);
+                })
+                : null;
+
+            if (!qrPrefix) {
                 throw new Error(
                     "Smash!!!!用のQRコードではありません。"
                 );
@@ -492,7 +548,7 @@
                 );
             }
 
-            const base64 = qrData.substring(QR_PREFIX.length);
+            const base64 = qrData.substring(qrPrefix.length);
             const binary = atob(base64);
             const compressed = new Uint8Array(binary.length);
 
@@ -697,7 +753,7 @@
                 padding: "10px 18px",
                 border: primary ? "none" : "1px solid #b8b8b8",
                 borderRadius: "9px",
-                background: primary ? "#5b45b5" : "#ffffff",
+                background: primary ? (options.confirmColor || "#5b45b5") : "#ffffff",
                 color: primary ? "#ffffff" : "#333333",
                 fontSize: "15px",
                 fontWeight: "700",
@@ -1125,11 +1181,12 @@
     function showRevivalRestoreComplete(result) {
         showRevivalDialog(
             "データ引継ぎが完了しました。\n\n" +
-            "アプリを再読み込みして、引き継いだデータを反映しますか？",
+            "アプリをリロードして、引き継いだデータを反映しますか？",
             {
                 title: "引継ぎ完了",
                 showCancel: true,
-                confirmText: "再読み込み",
+                confirmText: "リロード",
+                confirmColor: "#d9534f",
                 cancelText: "あとで",
                 onConfirm: function () {
                     window.location.reload();

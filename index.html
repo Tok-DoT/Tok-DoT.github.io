@@ -5960,6 +5960,43 @@ function saveTeamsToLocalStorage() {
     localStorage.setItem('savedTeams', JSON.stringify(teams));
 }
 
+function getTeamListUsageCounts() {
+    try {
+        const usage = JSON.parse(localStorage.getItem('teamListUsageCounts') || '{}');
+        return usage && typeof usage === 'object' && !Array.isArray(usage) ? usage : {};
+    } catch (error) {
+        return {};
+    }
+}
+
+function sortTeamListByUsage() {
+    const teamList = document.getElementById('teamList');
+    if (!teamList) return;
+
+    const usage = getTeamListUsageCounts();
+    const options = Array.from(teamList.options).slice(1);
+    options.sort((a, b) => {
+        const countA = Number(usage[a.value]) || 0;
+        const countB = Number(usage[b.value]) || 0;
+        return countB - countA;
+    });
+    options.forEach(option => teamList.appendChild(option));
+}
+
+function recordTeamListUsage(value) {
+    const usage = getTeamListUsageCounts();
+    usage[value] = (Number(usage[value]) || 0) + 1;
+    localStorage.setItem('teamListUsageCounts', JSON.stringify(usage));
+    sortTeamListByUsage();
+    saveTeamsToLocalStorage();
+}
+
+function removeTeamListUsage(value) {
+    const usage = getTeamListUsageCounts();
+    delete usage[value];
+    localStorage.setItem('teamListUsageCounts', JSON.stringify(usage));
+}
+
 function loadSavedTeams() {
     const savedTeams = JSON.parse(localStorage.getItem('savedTeams') || '[]');
     const teamList = document.getElementById('teamList');
@@ -5969,6 +6006,7 @@ function loadSavedTeams() {
         option.text = teamText;
         teamList.appendChild(option);
     });
+    sortTeamListByUsage();
     syncScrollableList('teamList');
 }
 
@@ -6006,6 +6044,8 @@ function applyToTeam(teamSide, retry = false) {
         document.getElementById('playerB1').value = players[0];
         document.getElementById('playerB2').value = players[1];
     }
+
+    recordTeamListUsage(selected);
 
     // ★ 反映後にデフォルトへ戻す
     teamList.selectedIndex = 0;
@@ -6048,6 +6088,7 @@ function deleteSelectedOption(selectId, saveFn) {
   showSimpleConfirm(`「${text}」<br>を削除しますか？`, function(result){
     if(!result) return; // キャンセルなら何もしない
 
+    if (selectId === 'teamList') removeTeamListUsage(select.options[idx].value);
     select.remove(idx);
     syncScrollableList(selectId);
     saveFn?.();
@@ -6852,7 +6893,7 @@ function updateScore() {
       dispA = "D";
       dispB = "D";
       document.getElementById("deuceDisplay").textContent =
-        (pA === deuceBase) ? "デュース" : "デュースアゲイン";
+        (pA === deuceBase) ? "デュース" : "デュースアゲン";
 
     } else if (pA === pB + 1) {
       dispA = "A";
@@ -7612,8 +7653,8 @@ function updatePointCall() {
     if (serverPoint >= deuceBase && receiverPoint >= deuceBase) {
 
         if (serverPoint === receiverPoint) {
-                      // ★ 初回デュース / デュースアゲイン判定
-                      pointCall = wasDeuce ? "デュースアゲイン" : "デュース";
+                      // ★ 初回デュース / デュースアゲン判定
+                      pointCall = wasDeuce ? "デュースアゲン" : "デュース";
                       wasDeuce = true;
 
         } else if (Math.abs(serverPoint - receiverPoint) === 1) {
@@ -7671,7 +7712,7 @@ function refereeCall() {
 
         if (pA === pB) {
             display.textContent =
-                (pA === deuceBase) ? "デュース" : "デュースアゲイン";
+                (pA === deuceBase) ? "デュース" : "デュースアゲン";
             wasDeuce = true;
 
         } else if (Math.abs(pA - pB) === 1) {
