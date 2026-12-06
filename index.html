@@ -4699,6 +4699,65 @@ QRコードの生成・読み取りなどに使用するプログラムライブ
 </div>
 <!-- ==================== シンプル確認ダイアログ（OK / キャンセル） ==================== -->
 
+<!-- ==================== チーム名・選手名 初期化選択ダイアログ ==================== -->
+<div id="teamResetChoiceDialog" style="
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.5);
+  z-index:10000;
+  align-items:center;
+  justify-content:center;
+">
+  <div style="
+    background:#fff;
+    padding:20px;
+    border-radius:12px;
+    text-align:center;
+    color:#333;
+    width:90%;
+    max-width:360px;
+    box-shadow:0 6px 20px rgba(0,0,0,0.3);
+  ">
+    <div id="teamResetChoiceMessage" style="margin-bottom:16px; font-size:1rem;">
+      チーム名・ペア/選手を初期化しますか？
+    </div>
+    <div style="display:flex; gap:8px; justify-content:center;">
+      <button type="button" onclick="finishTeamResetChoice('default')" style="
+        flex:1;
+        padding:10px 4px;
+        border:none;
+        border-radius:10px;
+        background:#0072ff;
+        color:#fff;
+        font-size:14px;
+        font-weight:600;
+      ">デフォルト</button>
+      <button type="button" onclick="finishTeamResetChoice('clear')" style="
+        flex:1;
+        padding:10px 4px;
+        border:none;
+        border-radius:10px;
+        background:#d9534f;
+        color:#fff;
+        font-size:14px;
+        font-weight:600;
+      ">全クリア</button>
+      <button type="button" onclick="finishTeamResetChoice('cancel')" style="
+        flex:1;
+        padding:10px 4px;
+        border:none;
+        border-radius:10px;
+        background:#e0e0e0;
+        color:#333;
+        font-size:14px;
+        font-weight:600;
+      ">キャンセル</button>
+    </div>
+  </div>
+</div>
+<!-- ==================== チーム名・選手名 初期化選択ダイアログ 終了 ==================== -->
+
 <!-- ==================== シンプル OKのみ ダイアログ ==================== -->
 <div id="simpleAlertDialog" style="
   display:none;
@@ -5004,6 +5063,22 @@ function playTitleSequence() {
   }, 2000);
 }
 
+function formatPlayerLabel(name, maxLength = null) {
+  const playerName = String(name ?? '');
+  const alreadyIncludesPlayer = playerName.includes('選手');
+  let label = alreadyIncludesPlayer ? playerName : `${playerName}選手`;
+
+  if (maxLength !== null && label.length > maxLength) {
+    if (alreadyIncludesPlayer && playerName.endsWith('選手')) {
+      label = `${playerName.slice(0, Math.max(0, maxLength - 2))}選手`;
+    } else {
+      label = label.slice(0, maxLength);
+    }
+  }
+
+  return label;
+}
+
 // ----------------------------------- サーバー選択共通関数（シングルス対応版） -----------------------------------
 function attachServerSelection(team, id) {
   const el = document.getElementById(id);
@@ -5042,7 +5117,7 @@ function attachServerSelection(team, id) {
     // メッセージ表示
     const teamName = (team === 'A') ? teamAName : teamBName;
     const color = (team === 'A') ? "#ffff00" : "#ffffff";
-    showInfo(`サーバー　${teamName}　${name} 選手`, color);
+    showInfo(`サーバー　${teamName}　${formatPlayerLabel(name)}`, color);
     adjustAllInfoFonts();
 
     if (vsButtonEnabled) {
@@ -5086,11 +5161,11 @@ function swapPlayers(team) {
         const teamPrefix = isEmpty(teamAName) ? "" : `${teamAName} の `;
 
         if (hasPlayer1 && hasPlayer2) {
-            message = `${teamPrefix}${playerA2}選手 デュースサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerA2)} デュースサイド に移動`;
         } else if (hasPlayer2) {
-            message = `${teamPrefix}${playerA2}選手 デュースサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerA2)} デュースサイド に移動`;
         } else if (hasPlayer1) {
-            message = `${teamPrefix}${playerA1}選手 アドバンテージサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerA1)} アドバンテージサイド に移動`;
         } else {
             message = "";
         }
@@ -5110,11 +5185,11 @@ function swapPlayers(team) {
         const teamPrefix = isEmpty(teamBName) ? "" : `${teamBName} の `;
 
         if (hasPlayer1 && hasPlayer2) {
-            message = `${teamPrefix}${playerB2}選手 デュースサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerB2)} デュースサイド に移動`;
         } else if (hasPlayer2) {
-            message = `${teamPrefix}${playerB2}選手 デュースサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerB2)} デュースサイド に移動`;
         } else if (hasPlayer1) {
-            message = `${teamPrefix}${playerB1}選手 アドバンテージサイド に移動`;
+            message = `${teamPrefix}${formatPlayerLabel(playerB1)} アドバンテージサイド に移動`;
         } else {
             message = "";
         }
@@ -5214,7 +5289,7 @@ function formatPair(team) {
   // 片方だけ存在 → シングルス
   if ((p1 === '') ^ (p2 === '')) {
     const single = p1 !== '' ? p1 : p2;
-    return `${single}選手`;
+    return formatPlayerLabel(single);
   }
 
   // 両方空 → 何も表示しない（★ここで完全遮断）
@@ -5308,6 +5383,18 @@ function startMatch() {
     return;
   }
 
+  const hasPlayerA = ['playerA1', 'playerA2'].some(id =>
+    document.getElementById(id).value.trim() !== ''
+  );
+  const hasPlayerB = ['playerB1', 'playerB2'].some(id =>
+    document.getElementById(id).value.trim() !== ''
+  );
+
+  if (!hasPlayerA || !hasPlayerB) {
+    showSimpleAlert('左右それぞれに1人以上、<br>選手名を入力してください。');
+    return;
+  }
+
   // 🔥 試合開始時に必ず false に戻す（安全）
   matchEnded = false;
 
@@ -5383,7 +5470,7 @@ teamBName = inputB;
   } else if (isEmpty(pA1) ^ isEmpty(pA2)) {
     const single = !isEmpty(pA1) ? pA1 : pA2;
     document.getElementById('pairA').textContent =
-      `${truncateName(single, 5)}選手`;
+      formatPlayerLabel(single, 7);
   } else {
     document.getElementById('pairA').textContent =
       `${truncateName(pA1, 3)}・${truncateName(pA2, 3)}ペア`;
@@ -5398,7 +5485,7 @@ teamBName = inputB;
   } else if (isEmpty(pB1) ^ isEmpty(pB2)) {
     const single = !isEmpty(pB1) ? pB1 : pB2;
     document.getElementById('pairB').textContent =
-      `${truncateName(single, 5)}選手`;
+      formatPlayerLabel(single, 7);
   } else {
     document.getElementById('pairB').textContent =
       `${truncateName(pB1, 3)}・${truncateName(pB2, 3)}ペア`;
@@ -5727,6 +5814,31 @@ function initializeScrollableLists() {
   }, true);
 }
 
+function formatTeamListOptionLabel(value) {
+  const separatorIndex = value.indexOf(' - ');
+  if (separatorIndex === -1) return value;
+
+  const teamName = value.slice(0, separatorIndex);
+  const pairName = value.slice(separatorIndex + 3);
+  const playerSeparatorIndex = pairName.indexOf('・');
+  const players = playerSeparatorIndex === -1
+    ? [pairName]
+    : [pairName.slice(0, playerSeparatorIndex), pairName.slice(playerSeparatorIndex + 1)];
+  const visiblePlayers = players.filter(name => name.trim() !== '');
+  const visiblePairName = visiblePlayers.join('・');
+  const hasTeamName = teamName.trim() !== '';
+
+  if (hasTeamName && visiblePairName) return `${teamName} - ${visiblePairName}`;
+  if (hasTeamName) return teamName;
+  return visiblePairName;
+}
+
+function getScrollableOptionLabel(selectId, option) {
+  return selectId === 'teamList'
+    ? formatTeamListOptionLabel(option.textContent || '')
+    : option.textContent || '';
+}
+
 function syncScrollableList(selectId) {
   const select = document.getElementById(selectId);
   const trigger = document.getElementById(`${selectId}Trigger`);
@@ -5734,14 +5846,14 @@ function syncScrollableList(selectId) {
   if (!select || !trigger || !popup) return;
 
   const selectedOption = select.options[select.selectedIndex] || select.options[0];
-  trigger.textContent = selectedOption?.textContent || '';
+  trigger.textContent = selectedOption ? getScrollableOptionLabel(selectId, selectedOption) : '';
   popup.replaceChildren();
 
   Array.from(select.options).forEach((option, index) => {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = `custom-select-option${index === select.selectedIndex ? ' selected' : ''}`;
-    item.textContent = option.textContent;
+    item.textContent = getScrollableOptionLabel(selectId, option);
     item.setAttribute('role', 'option');
     item.setAttribute('aria-selected', index === select.selectedIndex ? 'true' : 'false');
     item.addEventListener('click', () => {
@@ -5795,15 +5907,24 @@ function saveTeam(team) {
     setTimeout(() => {
 
         const teamList = document.getElementById('teamList');
-        let teamName, pairName;
+        let teamName, playerName1, playerName2;
 
         if (team === 'A') {
             teamName = document.getElementById('teamA').value;
-            pairName = `${document.getElementById('playerA1').value}・${document.getElementById('playerA2').value}`;
+            playerName1 = document.getElementById('playerA1').value;
+            playerName2 = document.getElementById('playerA2').value;
         } else if (team === 'B') {
             teamName = document.getElementById('teamB').value;
-            pairName = `${document.getElementById('playerB1').value}・${document.getElementById('playerB2').value}`;
+            playerName1 = document.getElementById('playerB1').value;
+            playerName2 = document.getElementById('playerB2').value;
         }
+
+        if (teamName.trim() === '' && playerName1.trim() === '' && playerName2.trim() === '') {
+            showSimpleAlert('チーム名・選手名がすべて空欄です。<br>入力してから保存してください。', null, 0, 300);
+            return;
+        }
+
+        const pairName = `${playerName1}・${playerName2}`;
 
         const displayText = `${teamName} - ${pairName}`;
 
@@ -5896,6 +6017,21 @@ function applyToTeam(teamSide, retry = false) {
 // --------------------------------- チーム名と選手名を保存関連 ---------------------------------
 
 // ----------------------- チーム名・選手名 削除共通処理（シンプルダイアログ版 修正版） -----------------------
+function formatTeamDeleteConfirmationLabel(value) {
+  const separatorIndex = value.indexOf(' - ');
+  if (separatorIndex === -1) return value;
+
+  const teamName = value.slice(0, separatorIndex).trim();
+  const pairName = value.slice(separatorIndex + 3);
+  const playerNames = pairName
+    .split('・')
+    .map(name => name.trim())
+    .filter(name => name !== '');
+  const visiblePairName = playerNames.join('・');
+
+  return [teamName, visiblePairName].filter(name => name !== '').join(' - ');
+}
+
 function deleteSelectedOption(selectId, saveFn) {
   const select = document.getElementById(selectId);
   if (!select) return;
@@ -5906,7 +6042,9 @@ function deleteSelectedOption(selectId, saveFn) {
     return;
   }
 
-  const text = select.options[idx].text;
+  const text = selectId === 'teamList'
+    ? formatTeamDeleteConfirmationLabel(select.options[idx].value)
+    : select.options[idx].text;
   showSimpleConfirm(`「${text}」<br>を削除しますか？`, function(result){
     if(!result) return; // キャンセルなら何もしない
 
@@ -5958,6 +6096,27 @@ document.getElementById('resetTournamentButton')?.addEventListener('click', () =
 // ----------------------- エントリー画面：大会名 初期化（シンプルダイアログ版） -----------------------
 
 // ------------------ エントリー画面：チーム名・選手名 初期化 共通関数（シンプルダイアログ版） ------------------
+let teamResetChoiceCallback = null;
+
+function showTeamResetChoice(message, callback) {
+  const dialog = document.getElementById('teamResetChoiceDialog');
+  const messageElement = document.getElementById('teamResetChoiceMessage');
+  if (!dialog || !messageElement) return;
+
+  messageElement.innerHTML = message;
+  teamResetChoiceCallback = callback;
+  dialog.style.display = 'flex';
+}
+
+function finishTeamResetChoice(choice) {
+  const dialog = document.getElementById('teamResetChoiceDialog');
+  if (dialog) dialog.style.display = 'none';
+
+  const callback = teamResetChoiceCallback;
+  teamResetChoiceCallback = null;
+  callback?.(choice);
+}
+
 function resetTeamFields(team) {
   const isA = team === 'A';
   const label = isA ? '左' : '右';
@@ -5966,14 +6125,14 @@ function resetTeamFields(team) {
     ? ['teamA', 'playerA1', 'playerA2']
     : ['teamB', 'playerB1', 'playerB2'];
 
-  showSimpleConfirm(`チーム名・ペア/選手を<br>初期化しますか？`, function(result){
-    if(!result) return; // キャンセルなら何もしない
+  showTeamResetChoice('チーム名・ペア/選手を<br>どうしますか？', function(choice){
+    if (choice === 'cancel') return;
 
     fieldIds.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
 
-      el.value = el.defaultValue;
+      el.value = choice === 'default' ? el.defaultValue : '';
       el.style.fontSize = '16px';
       el.style.fontFamily = '"Kosugi Maru", sans-serif';
     });
@@ -6825,7 +6984,7 @@ function addPoint(team) {
 
       // シングルス
       const single = !isEmpty(playerA1) ? playerA1 : playerA2;
-      return `${single}選手`;
+      return formatPlayerLabel(single);
     } else {
       if (!isEmpty(teamBName)) return teamBName;
 
@@ -6836,7 +6995,7 @@ function addPoint(team) {
 
       // シングルス
       const single = !isEmpty(playerB1) ? playerB1 : playerB2;
-      return `${single}選手`;
+      return formatPlayerLabel(single);
     }
   };
 
@@ -7235,7 +7394,7 @@ if (matchResult.ended) {
             const empty2 = !trim(p2);
 
             if (empty1 && empty2) return 'ペア';
-            if (empty1 ^ empty2) return `${empty1 ? trim(p2) : trim(p1)}選手`;
+            if (empty1 ^ empty2) return formatPlayerLabel(empty1 ? trim(p2) : trim(p1));
             return `${trim(p1)}・${trim(p2)}ペア`;
         };
 
@@ -9757,7 +9916,7 @@ function showSimpleConfirm(message, callback) {
 // ==================== シンプルOKのみ ダイアログ（自動消去＋OK対応版） ====================
 let simpleAlertAutoCloseTimer = null;
 
-function showSimpleAlert(message, callback, autoCloseMs = 0) {
+function showSimpleAlert(message, callback, autoCloseMs = 0, modalWidth = null) {
     const dialog = document.getElementById('simpleAlertDialog');
     const msgEl = document.getElementById('simpleAlertMessage');
     if (!dialog || !msgEl) return;
@@ -9796,8 +9955,12 @@ function showSimpleAlert(message, callback, autoCloseMs = 0) {
     const box = dialog.firstElementChild;
     if (box) {
         box.style.setProperty('transform', 'none', 'important');
-        box.style.setProperty('width', '240px', 'important');
-        box.style.setProperty('max-width', '240px', 'important');
+        const width = modalWidth ? `${modalWidth}px` : '240px';
+        const maxWidth = modalWidth
+            ? `min(${modalWidth}px, calc(100vw - 24px))`
+            : '240px';
+        box.style.setProperty('width', width, 'important');
+        box.style.setProperty('max-width', maxWidth, 'important');
         box.style.setProperty('padding', '16px 24px', 'important');
         box.style.setProperty('box-sizing', 'border-box', 'important');
         box.style.setProperty('text-align', 'center', 'important');
