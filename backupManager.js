@@ -112,6 +112,7 @@
             return {
                 success: true,
                 data: QR_PREFIX + base64,
+                json,
                 createdAt: backup.createdAt
             };
 
@@ -167,7 +168,7 @@
 
             if (backup.format !== BACKUP_FORMAT) {
                 throw new Error(
-                    "Smash!!!!用のバックアップデータではありません。"
+                    "Smash!!!!用のバックアップ形式ではありません。"
                 );
             }
 
@@ -199,7 +200,7 @@
                 Array.isArray(backup.data)
             ) {
                 throw new Error(
-                    "バックアップ内のデータが正しくありません。"
+                    "バックアップデータの構造が正しくありません。"
                 );
             }
 
@@ -207,7 +208,7 @@
 
             if (keys.length > allowedKeys.length) {
                 throw new Error(
-                    "バックアップに許可されていないデータが含まれています。"
+                    "バックアップのデータ件数が多すぎます。"
                 );
             }
 
@@ -215,13 +216,13 @@
             keys.forEach(function (key) {
                 if (!allowedKeys.includes(key)) {
                     throw new Error(
-                        "対象外のデータが含まれています: " + key
+                        "バックアップに対象外のキーが含まれています: " + key
                     );
                 }
 
                 if (typeof backup.data[key] !== "string") {
                     throw new Error(
-                        "データ形式が正しくありません: " + key
+                        "保存データの形式が正しくありません: " + key
                     );
                 }
             });
@@ -243,7 +244,7 @@
                     parsed = JSON.parse(backup.data[key]);
                 } catch (error) {
                     throw new Error(
-                        key + " のデータを読み取れません。"
+                        "JSONデータが破損しています: " + key
                     );
                 }
 
@@ -351,7 +352,7 @@
                     typeof backup.data[key] !== "string"
                 ) {
                     throw new Error(
-                        key + " のデータ形式が正しくありません。"
+                        "保存データの形式が正しくありません: " + key
                     );
                 }
             });
@@ -466,7 +467,7 @@
             Object.keys(backup.data).forEach(function (key) {
                 if (!isManagedKey(key)) {
                     throw new Error(
-                        "許可されていないデータが含まれています。"
+                        "不正な復元キーです: " + key
                     );
                 }
 
@@ -535,7 +536,7 @@
 
             if (!qrPrefix) {
                 throw new Error(
-                    "Smash!!!!用のQRコードではありません。"
+                    "Smash!!!!用のバックアップQRではありません。"
                 );
             }
 
@@ -631,25 +632,12 @@
     // ==========================================
 
     function clearRevivalQr() {
-        const area = document.getElementById("revivalQrArea");
-        const canvas = document.getElementById("revivalQrCanvas");
-
-        if (area) {
-            area.style.display = "none";
-        }
-
-        if (canvas) {
-            const context = canvas.getContext("2d");
-
-            if (context) {
-                context.clearRect(
-                    0,
-                    0,
-                    canvas.width,
-                    canvas.height
-                );
-            }
-        }
+        cancelRead();
+        pages = [];
+        pageIndex = 0;
+        ui("Create").textContent = "QRコードを作成";
+        ui("QrArea").style.display = "none";
+        ui("QrCanvas").removeAttribute("src");
     }
 
     // ==========================================
@@ -777,6 +765,19 @@
             cancelButton.textContent = options.cancelText || "キャンセル";
             styleButton(cancelButton, false);
 
+            if (options.compactCancel) {
+                buttons.style.flexWrap = "wrap";
+                for (const button of [cancelButton, okButton]) {
+                    button.style.width = "auto";
+                    button.style.flex = "1 1 auto";
+                    button.style.boxSizing = "border-box";
+                }
+                cancelButton.style.minWidth = "76px";
+                cancelButton.style.paddingInline = "12px";
+                okButton.style.paddingInline = "7px";
+                okButton.style.whiteSpace = "nowrap";
+            }
+
             cancelButton.addEventListener("click", function () {
                 closeRevivalDialog(options.onCancel);
             });
@@ -817,106 +818,166 @@
     // QRコードによるバックアップ作成
     // ==========================================
 
-    function createRevivalBackup() {
-        const result = window.BackupManager.createBackup();
+    const PART_PREFIX = "SMASHBACKUP3:";
+    const PART_SIZE = 2000;
+    const ui = id => document.getElementById("revival" + id);
+    let pages = [];
+    let pageIndex = 0;
+    let incoming = null;
+    let operation = 0;
 
-        if (!result.success) {
-            showRevivalNotice(result.message, true);
-            return;
+    function setBusy(busy) {
+        ui("Create").disabled = busy || !!incoming;
+        ui("Read").disabled = busy;
+    }
+
+    function cancelRead() {
+        operation++;
+        incoming = null;
+        pendingRevivalBackup = null;
+        ui("RestoreResult").style.display = "none";
+        ui("QrFile").value = "";
+        setBusy(false);
+    }
+
+    function progress(text) {
+        ui("RestoreResult").style.display = "block";
+        ui("RestoreMessage").textContent = text;
+    }
+
+    async function fingerprint(data) {
+        if (!window.crypto?.subtle) {
+            throw new Error("データ照合にはHTTPSでアプリを開いてください。");
         }
+        const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
+        return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+    }
 
-        if (
-            typeof window.QRious !== "function"
-        ) {
-            showRevivalNotice(
-                "QRコード作成ライブラリ QRious が読み込まれていません。",
-                true
-            );
-            return;
+    function scanCanvas(canvas) {
+        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+        return window.jsQR(pixels.data, pixels.width, pixels.height,
+            { inversionAttempts: "attemptBoth" })?.data;
+    }
+
+    // 帯と識別情報はQRの白い余白の外に描く。保存するPNGそのものを再読取する。
+    async function makePage(value, date, id, number, count) {
+        const code = document.createElement("canvas");
+        const card = document.createElement("canvas");
+        const ctx = card.getContext("2d", { willReadFrequently: true });
+        for (const size of [800, 960]) {
+            new window.QRious({ element: code, value, size: size - 96, level: "L" });
+            card.width = size;
+            card.height = size + 216;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, card.width, card.height);
+            ctx.drawImage(code, 48, 160);
+            ctx.fillStyle = "#14532d";
+            ctx.fillRect(0, 0, size, 112);
+            ctx.fillRect(0, size + 112, size, 104);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 40px sans-serif";
+            ctx.fillText("Smash!!!!", 32, 50);
+            ctx.font = "bold 30px sans-serif";
+            ctx.fillText("データ引継ぎ用バックアップ", 32, 93);
+            ctx.textAlign = "right";
+            ctx.fillStyle = "#ffe56b";
+            ctx.font = "bold 54px sans-serif";
+            ctx.fillText(number + " / " + count, size - 32, 76, size - 470);
+            ctx.textAlign = "left";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 29px sans-serif";
+            ctx.fillText(date + "   ID " + id, 32, size + 155, size - 64);
+            ctx.font = "26px sans-serif";
+            ctx.fillText(count === 1 ? "この画像1枚で復元できます" :
+                "復元には同じIDの全" + count + "枚が必要です", 32, size + 196);
+            const image = new Image();
+            image.src = card.toDataURL("image/png");
+            await image.decode();
+            ctx.drawImage(image, 0, 0);
+            if (scanCanvas(card) === value) return image.src;
         }
+        throw new Error(number + "枚目の読み取り検証に失敗しました。再作成してください。");
+    }
 
-        const canvas =
-            document.getElementById("revivalQrCanvas");
+    function displayPage(index) {
+        if (!pages[index]) return;
+        pageIndex = index;
+        const page = pages[index];
+        ui("QrCanvas").src = page.png;
+        ui("Pager").hidden = pages.length === 1;
+        ui("Prev").disabled = index === 0;
+        ui("Next").disabled = index === pages.length - 1;
+        ui("Page").textContent = (index + 1) + " / " + pages.length;
+        const remaining = pages.filter(item => !item.requested).length;
+        ui("BackupDate").textContent = page.label + (pages.length === 1 ? "" :
+            (remaining ? "　あと" + remaining + "枚を保存してください" : "　全画像が保存されたか確認してください"));
+        ui("Save").textContent = page.requested ? "この画像をもう一度保存" :
+            (pages.length === 1 ? "QRコード画像を保存" : (index + 1) + "枚目を保存");
+        ui("QrArea").style.display = "block";
+    }
 
-        const area =
-            document.getElementById("revivalQrArea");
+    ui("Prev").onclick = () => displayPage(pageIndex - 1);
+    ui("Next").onclick = () => displayPage(pageIndex + 1);
+    ui("CancelRead").onclick = cancelRead;
 
-        if (!canvas || !area) {
-            showRevivalNotice(
-                "QRコード表示用のHTMLが見つかりません。",
-                true
-            );
-            return;
-        }
-
+    async function createRevivalBackup() {
+        if (ui("Create").disabled) return;
+        clearRevivalQr();
+        const token = operation;
+        setBusy(true);
         try {
-            new window.QRious({
-                element: canvas,
-                value: result.data,
-                size: 500,
-
-                level: "L",
-                padding: 20,
-                background: "#ffffff",
-                foreground: "#000000"
+            const result = createBackup();
+            if (!result.success) throw new Error(result.message);
+            if (!window.QRious || !window.jsQR) throw new Error("QRライブラリを読み込めませんでした。");
+            const data = result.data.slice(QR_PREFIX.length);
+            const hash = await fingerprint(data);
+            const id = hash.slice(0, 10).toUpperCase();
+            const date = new Date(result.createdAt).toLocaleString("ja-JP", {
+                year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit",
+                minute:"2-digit", second:"2-digit", hourCycle:"h23"
             });
-
-            area.style.display = "block";
-
-            const dateElement =
-                document.getElementById("revivalBackupDate");
-
-            if (dateElement) {
-                dateElement.textContent =
-                    new Date(result.createdAt).toLocaleString("ja-JP");
+            const stamp = date.replace(/\D/g, "");
+            const count = Math.ceil(data.length / PART_SIZE);
+            const length = Math.ceil(data.length / count);
+            const verified = [];
+            for (let i = 0; i < count; i++) {
+                if (token !== operation) return;
+                ui("Create").textContent = "画像を検証中 " + (i + 1) + " / " + count;
+                const part = data.slice(i * length, (i + 1) * length);
+                const value = count === 1 ? QR_PREFIX + part :
+                    PART_PREFIX + [hash, i + 1, count, part].join(":");
+                const png = await makePage(value, date, id, i + 1, count);
+                const suffix = String(i + 1).padStart(2, "0") + "of" + String(count).padStart(2, "0");
+                verified.push({ png, label: date + "　ID " + id,
+                    filename: "Smash_Backup_" + stamp + "_" + id + "_" + suffix + ".png" });
             }
-
+            if (token !== operation) return;
+            const decoded = decodeBackup(QR_PREFIX + data);
+            if (!decoded.success || JSON.stringify(decoded.backup) !== result.json) {
+                throw new Error("復元テストに失敗しました。");
+            }
+            pages = verified;
+            displayPage(0);
+            ui("QrArea").scrollIntoView({ block: "nearest" });
         } catch (error) {
-            console.error("QRコード作成エラー:", error);
-
-            showRevivalNotice(
-                "QRコードの作成に失敗しました。",
-                true
-            );
+            if (token === operation) showRevivalNotice(error.message, true);
+        } finally {
+            if (token === operation) {
+                ui("Create").textContent = "QRコードを作成";
+                setBusy(false);
+            }
         }
     }
 
-    // ==========================================
-    // QRコード画像の保存
-    // ==========================================
-
     function saveRevivalQr() {
-        const canvas =
-            document.getElementById("revivalQrCanvas");
-
-        if (!canvas) {
-            showRevivalNotice("保存するQRコードがありません。", true);
-            return;
-        }
-
-        try {
-            const link = document.createElement("a");
-            const date = new Date();
-
-            const dateText =
-                date.getFullYear() +
-                String(date.getMonth() + 1).padStart(2, "0") +
-                String(date.getDate()).padStart(2, "0");
-
-            link.download =
-                "Smash_Backup_" + dateText + ".png";
-
-            link.href = canvas.toDataURL("image/png");
-            link.click();
-
-        } catch (error) {
-            console.error("QRコード保存エラー:", error);
-
-            showRevivalNotice(
-                "QRコード画像を保存できませんでした。",
-                true
-            );
-        }
+        const page = pages[pageIndex];
+        if (!page) return;
+        const link = document.createElement("a");
+        link.download = page.filename;
+        link.href = page.png;
+        link.click();
+        page.requested = true;
+        displayPage(pageIndex);
     }
 
     // ==========================================
@@ -924,155 +985,136 @@
     // ==========================================
 
     function openRevivalRestore() {
-        const fileInput =
-            document.getElementById("revivalQrFile");
+
+        const fileInput = document.getElementById("revivalQrFile");
 
         if (!fileInput) {
+
             showRevivalNotice(
                 "QRコード読み取り用のファイル入力欄がありません。",
                 true
             );
+
             return;
+
         }
 
         fileInput.value = "";
+
         fileInput.click();
+
     }
+
 
     // ==========================================
     // QRコード画像ファイルの読み取り
     // ==========================================
 
-    function readRevivalQrFile(event) {
-        const file =
-            event.target.files && event.target.files[0];
-
-        if (!file) {
-            return;
-        }
-
-        if (typeof window.jsQR !== "function") {
-            showRevivalNotice(
-                "QRコード読み取りライブラリ jsQR が読み込まれていません。",
-                true
-            );
-            return;
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = function (loadEvent) {
+    async function readQrImage(file) {
+        const url = URL.createObjectURL(file);
+        try {
             const image = new Image();
+            image.src = url;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            canvas.getContext("2d").drawImage(image, 0, 0);
+            return scanCanvas(canvas);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
 
-            image.onload = function () {
+    function acceptQr(text) {
+        const prefix = [QR_PREFIX, LEGACY_QR_PREFIX].find(p => text?.startsWith(p));
+        if (prefix) {
+            const single = text.slice(prefix.length);
+            if (incoming && (incoming.count !== 1 || incoming.parts.get(1) !== single)) return false;
+            incoming = { prefix, count: 1, parts: new Map([[1, single]]) };
+            return true;
+        }
+        if (!text?.startsWith(PART_PREFIX)) return false;
+        const match = /^([a-f0-9]{64}):([1-9]\d*):([1-9]\d*):([A-Za-z0-9+/]+=*)$/
+            .exec(text.slice(PART_PREFIX.length));
+        if (!match) return false;
+        const [, hash, number, total, part] = match;
+        const index = Number(number);
+        const count = Number(total);
+        if (!Number.isSafeInteger(count) || count < 2 || index > count || part.length > PART_SIZE) return false;
+        if (!incoming) incoming = { hash, count, parts: new Map() };
+        if (incoming.hash !== hash || incoming.count !== count) return false;
+        if (incoming.parts.has(index)) return incoming.parts.get(index) === part;
+        incoming.parts.set(index, part);
+        return true;
+    }
+
+    async function readRevivalQrFile(event) {
+        const files = Array.from(event.target.files || []);
+        if (!files.length || ui("Read").disabled) return;
+        if (!window.jsQR) {
+            showRevivalNotice("QRコード読み取りライブラリを読み込めませんでした。", true);
+            return;
+        }
+        if (!incoming) clearRevivalQr();
+        const token = ++operation;
+        setBusy(true);
+        let skipped = 0;
+        try {
+            for (let i = 0; i < files.length; i++) {
+                progress("画像を読み込み中 " + (i + 1) + " / " + files.length);
+                let text;
                 try {
-                    const canvas =
-                        document.createElement("canvas");
-
-                    const context = canvas.getContext(
-                        "2d",
-                        {
-                            willReadFrequently: true
-                        }
-                    );
-
-                    if (!context) {
-                        throw new Error(
-                            "画像処理を開始できませんでした。"
-                        );
-                    }
-
-                    canvas.width = image.naturalWidth;
-                    canvas.height = image.naturalHeight;
-
-                    context.drawImage(
-                        image,
-                        0,
-                        0
-                    );
-
-                    const imageData = context.getImageData(
-                        0,
-                        0,
-                        canvas.width,
-                        canvas.height
-                    );
-
-                    const qrResult = window.jsQR(
-                        imageData.data,
-                        imageData.width,
-                        imageData.height,
-                        {
-                            inversionAttempts: "attemptBoth"
-                        }
-                    );
-
-                    if (!qrResult || !qrResult.data) {
-                        showRevivalNotice(
-                            "QRコードを読み取れませんでした。画像を確認してください。",
-                            true
-                        );
-                        return;
-                    }
-
-                    const decoded =
-                        window.BackupManager.decodeBackup(
-                            qrResult.data
-                        );
-
-                    if (!decoded.success) {
-                        showRevivalNotice(
-                            decoded.message,
-                            true
-                        );
-                        return;
-                    }
-
-                    pendingRevivalBackup = decoded.backup;
-
-                    showRevivalRestoreConfirm(
-                        decoded.backup
-                    );
-
-                } catch (error) {
-                    console.error(
-                        "QRコード画像解析エラー:",
-                        error
-                    );
-
-                    showRevivalNotice(
-                        error.message ||
-                        "画像の読み取り中にエラーが発生しました。",
-                        true
-                    );
+                    text = await readQrImage(files[i]);
+                } catch {
+                    text = null;
                 }
-            };
+                if (token !== operation) return;
+                if (!acceptQr(text)) skipped++;
+            }
+            const warning = skipped ? "別の組または読み取れない画像を" + skipped + "枚除外しました。\n" : "";
+            if (!incoming) throw new Error(warning + "Smash!!!!のバックアップ画像を選んでください。");
+            const { count, hash, parts, prefix = QR_PREFIX } = incoming;
+            const id = hash?.slice(0, 10).toUpperCase();
+            if (parts.size < count) {
+                const missing = [];
+                for (let n = 1; n <= count && missing.length < 12; n++) {
+                    if (!parts.has(n)) missing.push(n);
+                }
+                progress(warning + "ID " + id + "　読込済み " + parts.size + " / " + count +
+                    "\n不足番号 " + missing.join("、") + (count - parts.size > 12 ? "…" : "") +
+                    "\n残りの画像を追加で選んでください。");
+                ui("RestoreResult").scrollIntoView({ block: "nearest" });
+                return;
+            }
 
-            image.onerror = function () {
-                showRevivalNotice(
-                    "画像ファイルを開けませんでした。",
-                    true
-                );
-            };
-
-            image.src = loadEvent.target.result;
-        };
-
-        reader.onerror = function () {
-            showRevivalNotice(
-                "ファイルの読み込みに失敗しました。",
-                true
-            );
-        };
-
-        reader.readAsDataURL(file);
+            // 全部揃ってから順番を復元。確認画面までは端末のデータに触れない。
+            const data = Array.from({ length: count }, (_, i) => parts.get(i + 1)).join("");
+            if (hash && await fingerprint(data) !== hash) {
+                throw new Error("分割データが一致しません。同じIDの画像をすべて選び直してください。");
+            }
+            if (token !== operation) return;
+            const decoded = decodeBackup(prefix + data);
+            if (!decoded.success) throw new Error(decoded.message);
+            incoming = null;
+            ui("RestoreResult").style.display = "none";
+            pendingRevivalBackup = decoded.backup;
+            showRevivalRestoreConfirm(decoded.backup, warning +
+                (hash ? "ID " + id + "　全" + count + "枚を照合しました。\n" : ""));
+        } catch (error) {
+            if (token !== operation) return;
+            cancelRead();
+            showRevivalNotice(error.message, true);
+        } finally {
+            if (token === operation) setBusy(false);
+        }
     }
 
     // ==========================================
     // 復元前の確認
     // ==========================================
 
-    function showRevivalRestoreConfirm(backup) {
+    function showRevivalRestoreConfirm(backup, summary = "") {
         const info =
             window.BackupManager.getBackupInfo(backup);
 
@@ -1090,7 +1132,7 @@
             new Date(info.createdAt).toLocaleString("ja-JP");
 
         const message =
-            "バックアップを読み取りました。\n\n" +
+            summary + "バックアップを読み取りました。\n\n" +
             "バックアップ日時：\n" +
             dateText +
             "\n\n" +
@@ -1136,7 +1178,7 @@
 
         if (!validation.valid) {
             showRevivalNotice(
-                validation.message,
+                "バックアップデータが正しくありません。\n" + validation.message,
                 true
             );
 
@@ -1153,8 +1195,10 @@
             let message = result.message;
 
             if (result.rollback) {
-                message +=
-                    "\n\n復元前のデータに戻しました。";
+                message =
+                    "復元に失敗しました。\n" +
+                    "復元前のデータに戻しました。\n\n" +
+                    result.message;
             } else {
                 message +=
                     "\n\n元のデータに戻せたことを確認できませんでした。";
@@ -1181,12 +1225,12 @@
     function showRevivalRestoreComplete(result) {
         showRevivalDialog(
             "データ引継ぎが完了しました。\n\n" +
-            "アプリをリロードして、引き継いだデータを反映しますか？",
+            "アプリを再読み込みして、引き継いだデータを反映しますか？",
             {
                 title: "引継ぎ完了",
                 showCancel: true,
-                confirmText: "リロード",
-                confirmColor: "#d9534f",
+                confirmText: "再読み込みして反映",
+                compactCancel: true,
                 cancelText: "あとで",
                 onConfirm: function () {
                     window.location.reload();

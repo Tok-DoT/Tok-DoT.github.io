@@ -3580,6 +3580,30 @@ body::after {
     background: #fff;
 }
 
+#revivalPager:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+}
+
+#revivalPager button, #revivalCancelRead {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    border: 1px solid #c6bce8;
+    border-radius: 8px;
+    padding: 8px 4px;
+    background: #fff;
+    color: #5236a3;
+}
+
+#revivalPager button { font-size: 14px; }
+#revivalPager button:disabled { opacity: .4; }
+#revivalCancelRead { margin-top: 8px; }
+
 #revivalBackupDate {
     font-size: 12px;
     color: #666;
@@ -3947,35 +3971,43 @@ body::after {
             データをQRコードで保存できます。<br><br>
 
             保存したQRコード画像を読み込むことで、
-            別の端末へデータを引き継ぐことができます。
+            別の端末へデータを引き継ぐことができます。<br>
+            分割された場合は同じIDの画像をすべて保存してください。
         </div>
 
 
         <!-- バックアップ作成 -->
+
         <button
             type="button"
             class="smash-revival-action smash-revival-backup"
-            onclick="createRevivalBackup()"
+            id="revivalCreate" onclick="createRevivalBackup()"
         >
             QRコードを作成
         </button>
 
 
         <!-- QRコード表示エリア -->
+
         <div id="revivalQrArea">
 
             <div>
-                **バックアップ用QRコード**
+                <strong>バックアップ用QRコード</strong>
             </div>
 
-            <canvas id="revivalQrCanvas"></canvas>
+            <img id="revivalQrCanvas" alt="Smash!!!! データ引継ぎ用QRコード">
 
-            <div id="revivalBackupDate"></div>
+            <div id="revivalPager" hidden>
+                <button type="button" id="revivalPrev">前へ</button>
+                <strong id="revivalPage" aria-live="polite"></strong>
+                <button type="button" id="revivalNext">次へ</button>
+            </div>
+            <div id="revivalBackupDate" aria-live="polite"></div>
 
             <button
                 type="button"
                 class="smash-revival-action smash-revival-save"
-                onclick="saveRevivalQr()"
+                id="revivalSave" onclick="saveRevivalQr()"
             >
                 QRコード画像を保存
             </button>
@@ -3984,28 +4016,32 @@ body::after {
 
 
         <!-- データ復元 -->
+
         <button
             type="button"
             class="smash-revival-action smash-revival-restore"
-            onclick="openRevivalRestore()"
+            id="revivalRead" onclick="openRevivalRestore()"
         >
-            QRコードからデータを復元
+            QR画像を読み込む（複数可）
         </button>
 
 
         <!-- QR画像選択 -->
+
         <input
             type="file"
-            id="revivalQrFile"
+            id="revivalQrFile" multiple
             accept="image/*"
             onchange="readRevivalQrFile(event)"
         >
 
 
         <!-- 復元結果 -->
+
         <div id="revivalRestoreResult">
 
-            <p id="revivalRestoreMessage"></p>
+            <p id="revivalRestoreMessage" role="status"></p>
+            <button type="button" id="revivalCancelRead">読み込みを取り消す</button>
 
         </div>
 
